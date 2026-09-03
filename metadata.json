@@ -1,0 +1,6 @@
+{
+  "name": "Custom Object Image Classification System",
+  "description": "Upload an image to classify custom objects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
