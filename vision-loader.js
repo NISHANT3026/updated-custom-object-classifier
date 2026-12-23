@@ -6,14 +6,29 @@ const Vision = (() => {
   let loaded, worker, serial = 0;
   const requests = new Map();
 
-  function script(src) {
-    return new Promise((ok, fail) => {
-      const s = document.createElement('script');
-      s.src = '/EcoSort/app/ai/' + src + '.js';
-      s.onload = () => { s.remove(); ok(); };
-      s.onerror = () => fail(Error('Missing model files. Please extract the whole EcoSort folder.'));
-      document.head.append(s);
-    });
+  function status(message) {
+    const target = document.querySelector('.pending p, .animate-pulse');
+    if (target) target.textContent = message;
+  }
+  async function script(src) {
+    const path = '/EcoSort/app/ai/' + src + '.js';
+    const part = src.startsWith('vision-') ? 'part ' + (Number(src.slice(-1))+1) + ' of 4' : 'preparing the scanner';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      status((attempt ? 'Retrying download · ' : 'First scan loads about 133 MB · ') + part);
+      try {
+        await new Promise((ok, fail) => {
+          const s = document.createElement('script');
+          s.src = path + (attempt ? '?retry=' + attempt : '');
+          s.onload = () => { s.remove(); ok(); };
+          s.onerror = () => { s.remove(); fail(Error('Download interrupted. Check your connection and retry.')); };
+          document.head.append(s);
+        });
+        return;
+      } catch (error) {
+        if (attempt === 2) throw error;
+        await new Promise(done => setTimeout(done, 900 * (attempt+1)));
+      }
+    }
   }
   async function unpack(name) {
     let pos = 0, dest;
@@ -59,7 +74,7 @@ const Vision = (() => {
       const timer = setTimeout(() => {
         requests.delete(id);
         reject(Error('The model took too long to respond.'));
-      }, 70000);
+      }, 180000);
       requests.set(id,{resolve,reject,timer});
       worker.postMessage({...data,id}, transfer);
     });
@@ -85,6 +100,7 @@ const Vision = (() => {
       loaded = null;
     };
     const wasm = await unpack('wasm'), model = await unpack('vision');
+    status('Model loaded · Analyzing your photo on this device…');
     await send({wasm,model},[wasm.buffer,model.buffer]);
   }
   const ready = () => loaded ||= init().catch(e => {
